@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'token_store.dart';
-import 'package:flutter/foundation.dart';
 
 class AuthInterceptor extends Interceptor {
   final TokenStore tokenStore;
@@ -31,59 +30,67 @@ enum LogPart {
   error,
 }
 
+enum Environment { dev, qa, stage, prod }
+
 class PrettyLogInterceptor extends Interceptor {
-  final bool enable;
+  final Environment environment;
   final Set<LogPart> parts;
+  final void Function(String message)? logger;
 
   PrettyLogInterceptor({
-    this.enable = !kReleaseMode, // 默认：Debug 模式启用，Release 关闭
+    this.environment = Environment.dev, // 默认开发环境
     this.parts = const {
       LogPart.request,
       LogPart.requestHeader,
       LogPart.requestBody,
       LogPart.response,
+      LogPart.responseHeader,
       LogPart.responseBody,
       LogPart.error,
     },
+    this.logger,
   });
+
+  bool get enable {
+    // 仅在非生产环境打印
+    return environment != Environment.prod;
+  }
+
+  void _log(String message) {
+    if (!enable) return;
+    if (logger != null) {
+      logger!(message); // 使用用户自定义的日志方法
+    } else {
+      print(message); // 默认 print
+    }
+  }
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (enable) {
-      if (parts.contains(LogPart.request)) {
-        print('→ ${options.method} ${options.uri}');
-      }
-      if (parts.contains(LogPart.requestHeader)) {
-        print('Headers: ${options.headers}');
-      }
-      if (parts.contains(LogPart.requestBody)) {
-        print('Body: ${options.data}');
-      }
-    }
+    if (parts.contains(LogPart.request))
+      _log('→ ${options.method} ${options.uri}');
+    if (parts.contains(LogPart.requestHeader))
+      _log('Headers: ${options.headers}');
+    if (parts.contains(LogPart.requestBody)) _log('Body: ${options.data}');
     super.onRequest(options, handler);
   }
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (enable) {
-      if (parts.contains(LogPart.response)) {
-        print('← ${response.statusCode} ${response.requestOptions.uri}');
-      }
-      if (parts.contains(LogPart.responseHeader)) {
-        print('Headers: ${response.headers}');
-      }
-      if (parts.contains(LogPart.responseBody)) {
-        print('Response: ${response.data}');
-      }
-    }
+    if (parts.contains(LogPart.response))
+      _log('← ${response.statusCode} ${response.requestOptions.uri}');
+    if (parts.contains(LogPart.responseHeader))
+      _log('Headers: ${response.headers}');
+    if (parts.contains(LogPart.responseBody))
+      _log('Response: ${response.data}');
     super.onResponse(response, handler);
   }
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    if (enable && parts.contains(LogPart.error)) {
-      print('× Error ${err.response?.statusCode} ${err.requestOptions.uri}');
-      print('Error: ${err.message}');
+    if (parts.contains(LogPart.error)) {
+      _log(' Error ${err.response?.statusCode} ${err.requestOptions.uri}');
+      _log('Error: ${err.message}');
     }
     super.onError(err, handler);
   }
